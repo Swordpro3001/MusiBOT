@@ -122,7 +122,16 @@ class Database:
     def get_dummy(self, table: Type[T]) -> T:
         """Get a dummy record (for testing/default purposes)"""
         if table is Artist or table is Song:
-            return self.session.query(table).first()
+            result = self.session.query(table).first()
+            if result is None:
+                # Create a dummy record if none exists
+                if table is Artist:
+                    result = Artist(name="Unknown Artist")
+                elif table is Song:
+                    result = Song(name="Dummy Song", artist=1, stream_url="", url="", duration=0, platform=1)
+                self.session.add(result)
+                self.session.commit()
+            return result
         else:
             raise ValueError(f"Table {table.__tablename__} is not a valid table for this operation.")
     

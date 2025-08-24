@@ -165,3 +165,132 @@ class MusicGetter:
     def get_song_by_url(self, url: str) -> Song:
         """Get song by URL, fetch if not in database"""
         db_song = self.db.get_by_url(Song, url)
+        if db_song:
+            return db_song
+        else:
+            return self.fetch_from_url(url)
+
+    def _create_song_from_entry(self, entry: dict, platform: Platform) -> Song:
+        """Create a Song object from yt-dlp entry"""
+        try:
+            # Extract basic info
+            title = entry.get('title', 'Unknown Title')
+            duration = entry.get('duration', 0)
+            url = entry.get('webpage_url', '')
+            
+            # Extract artist info
+            artist_name = entry.get('uploader', 'Unknown Artist')
+            artist = self.db.get_or_add_by_name(Artist, artist_name)
+            
+            # Create song object
+            song = Song(
+                name=title,
+                artist=artist.name,
+                platform=platform.id,
+                url=url,
+                duration=duration,
+                stream_url=url  # Will be updated when needed
+            )
+            
+            # Save to database
+            self.db.add(Song, song)
+            return song
+            
+        except Exception as e:
+            print(f"Error creating song from entry: {e}")
+            raise SongNotFound("Failed to create song object")
+
+    def _get_platform_from_url(self, url: str) -> Platform:
+        """Determine platform from URL"""
+        if 'youtube.com' in url or 'youtu.be' in url:
+            return self.yt
+        elif 'soundcloud.com' in url:
+            return self.sc
+        else:
+            return self.yt  # Default to YouTube
+
+    def _extract_playlist_info(self, ydl: YoutubeDL, url: str) -> dict:
+        """Extract playlist information"""
+        try:
+            info = ydl.extract_info(url, download=False)
+            if not info:
+                raise PlaylistExtractionError("Could not extract playlist info")
+            return info
+        except Exception as e:
+            print(f"Error extracting playlist info: {e}")
+            raise PlaylistExtractionError(f"Playlist extraction failed: {str(e)}")
+
+    def _get_playlist_entries(self, playlist_info: dict, url: str, ydl: YoutubeDL) -> List[dict]:
+        """Get playlist entries from playlist info"""
+        try:
+            if 'entries' not in playlist_info:
+                raise PlaylistExtractionError("No entries found in playlist")
+            
+            entries = playlist_info['entries']
+            if not entries:
+                raise PlaylistExtractionError("Playlist is empty")
+            
+            return entries
+            
+        except Exception as e:
+            print(f"Error getting playlist entries: {e}")
+            raise PlaylistExtractionError(f"Failed to get playlist entries: {str(e)}")
+
+    def _process_playlist_entries(self, entries: List[dict], url: str, max_songs: int) -> List[Song]:
+        """Process playlist entries into Song objects"""
+        songs = []
+        
+        for i, entry in enumerate(entries[:max_songs]):
+            try:
+                if entry:
+                    platform = self._get_platform_from_url(url)
+                    song = self._create_song_from_entry(entry, platform)
+                    songs.append(song)
+            except Exception as e:
+                print(f"Error processing playlist entry {i+1}: {e}")
+                continue
+        
+        return songs
+
+    async def _process_single_playlist_entry(self, entry: dict, index: int) -> Optional[Song]:
+        """Process a single playlist entry asynchronously"""
+        try:
+            if not entry:
+                return None
+                
+            platform = self._get_platform_from_url(entry.get('webpage_url', ''))
+            if platform:
+                song = self._create_song_from_entry(entry, platform)
+                return song
+            return None
+            
+        except Exception as e:
+            print(f"Error processing playlist entry {index+1}: {e}")
+            return None
+
+    def reload_stream_url(self, song: Song) -> bool:
+        """Reload stream URL for a song"""
+        try:
+            if not song.url:
+                return False
+                
+            with YoutubeDL(YDL_OPTS) as ydl:
+                info = ydl.extract_info(song.url, download=False)
+                if info and 'url' in info:
+                    song.stream_url = info['url']
+                    self.db.update(Song, song)
+                    return True
+                    
+        except Exception as e:
+            print(f"Error reloading stream URL: {e}")
+            
+        return False
+
+    def validate_stream_url(self, url: str) -> bool:
+        """Validate if a stream URL is still accessible"""
+        try:
+            response = requests.head(url, timeout=10)
+            return response.status_code == 200
+        except Exception as e:
+            print(f"Error validating stream URL: {e}")
+            return False

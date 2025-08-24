@@ -5,7 +5,7 @@ import datetime
 
 # Discord Settings
 OWNER_ID = 707656939869306973
-COMMAND_PREFIX = "-"
+COMMAND_PREFIX = "/"
 CHANNEL_ID = 915698141381165066
 GUILD_ID = 915698061530001448
 NOTIFICATION_TIME = datetime.time(hour=23, minute=0, tzinfo=datetime.timezone.utc)
