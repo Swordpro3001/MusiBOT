@@ -347,12 +347,12 @@ class MusicManager:
             head = requests.head(stream_url, allow_redirects=True, timeout=10)
             if head.status_code == 403 or head.status_code >= 400:
                 print(f"Stream URL invalid (status {head.status_code}), reloading...")
-                self.current_song = self.getter.reload_stream_url(self.current_song)
-                stream_url = self.current_song.stream_url
+                if self.getter.reload_stream_url(self.current_song):
+                    stream_url = self.current_song.stream_url
         except requests.RequestException as e:
             print(f"Error checking stream URL, reloading: {e}")
-            self.current_song = self.getter.reload_stream_url(self.current_song)
-            stream_url = self.current_song.stream_url
+            if self.getter.reload_stream_url(self.current_song):
+                stream_url = self.current_song.stream_url
         
         return stream_url
 
